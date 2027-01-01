@@ -49,6 +49,7 @@ export function renderAnalyze() {
         <button class="btn" type="button" id="demoBtn">${icon.demo}Simulated swing</button>
       </div>
       ${tracking ? '<p class="small mute" style="margin:0">Best results: one swing per clip. Filmed several? You can pick one or analyze them all.</p>' : ''}
+      ${window.claude?.use ? '' : `<p class="note small" style="margin:0"><b>Your swings stay on this phone</b>, in this browser: nothing is uploaded. To keep them safe, add this page to your Home Screen (in Safari: Share, then Add to Home Screen) and use <b>Back up</b> in the Swing Vault now and then. Backups hold your results, not the videos. Clearing your browser data or private browsing removes them.</p>`}
     </div>
   </div>
   <div id="lab"></div>`;
@@ -133,7 +134,7 @@ async function runAnalysis(args) {
   const hadSamples = dropSamples();
   const where = await saveSwing(record);
   const seen = record.trackInfo?.autoAngle ? ` · ${angleById(record.angle).name} view detected` : '';
-  toast(where === 'cloud' ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''} · score ${record.diag.score}${seen}` : where === 'local' ? `Saved on this device only · score ${record.diag.score}${seen}` : 'Not saved to your account yet: open Swing Vault to retry');
+  toast(where === 'cloud' ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''} · score ${record.diag.score}${seen}` : where === 'local' ? `Saved on this device · score ${record.diag.score}${seen}` : where === 'full' ? "Not saved: this device is out of space. Delete old swings in the Swing Vault or free up space on your phone." : 'Not saved to your account yet: open Swing Vault to retry');
 }
 
 // Several swings in one clip: a picture of each at the top of the backswing, pick one or take them all.
@@ -176,7 +177,7 @@ async function runAll(args, swings) {
   current = { record: first.record, swing: first.swing, url: URL.createObjectURL(args.blob), frames: first.swing.images || null };
   mountLab();
   showStage();
-  const saved = where.includes('failed') ? 'Not all saved to your account yet: open Swing Vault to retry' : where.every(w => w === 'cloud') ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''}` : 'Saved on this device';
+  const saved = where.includes('full') ? 'Not all saved: this device is out of space' : where.includes('failed') ? 'Not all saved to your account yet: open Swing Vault to retry' : where.every(w => w === 'cloud') ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''}` : 'Saved on this device';
   toast(`${done.length} swing${done.length > 1 ? 's' : ''} analyzed · ${saved}${failed.length ? ` · swing ${failed.join(', ')} couldn't be measured` : ''}. Showing swing 1: the rest are in the Swing Vault.`);
 }
 export function runDemo() { runAnalysis({ seed: undefined }); }

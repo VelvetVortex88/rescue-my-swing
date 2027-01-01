@@ -1,6 +1,6 @@
 // Swing Vault: chronological swing log with filters, plus advice & drill history.
 import { $, $$, esc, fmtDate, fmtTime, dayKey, shotDate, scoreColor, toast, openModal, closeModal } from './dom.js';
-import { state, save, delMedia, deleteSwing, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
+import { state, save, delMedia, deleteSwing, storageFull, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
 import { MODES, CLUBS, ANGLES, modeById, clubById, angleById } from '../data/clubs.js';
 import { FAULTS, faultById } from '../data/faults.js';
 import { drillById } from '../data/drills.js';
@@ -31,7 +31,8 @@ function syncBanner() {
   if (st.mode === 'cloud' && !st.failed) return `<p class="row between small" style="margin:0 0 12px"><span class="pill g">✓ ${esc(syncStatus())}</span>${tools}</p>`;
   if (st.mode === 'cloud') return `<p class="note row between">${esc(syncStatus())}. They are kept on this device until saved. <span class="row"><button class="btn sm primary" type="button" id="retrySync">Retry now</button>${tools}</span></p>`;
   if (st.mode === 'connecting') return `<p class="row between small" style="margin:0 0 12px"><span class="pill">${esc(syncStatus())}</span>${tools}</p>`;
-  return `<p class="note row between">Account storage isn't available in this view, so swings are kept on this device only and may not survive closing it. Open the app signed in to Claude, or use Back up to keep a copy. ${tools}</p>`;
+  if (storageFull()) return `<p class="note row between" style="border-color:var(--red)"><span><b>This device is out of space</b>, so new swings are not being saved. Delete old swings here or free up space on your phone, then try again.</span> ${tools}</p>`;
+  return `<p class="note row between">Swings are saved on this device, in this browser, and nowhere else. Add this page to your Home Screen so the browser keeps them, and use Back up now and then to keep a copy of your results (videos aren't included). ${tools}</p>`;
 }
 
 async function backup() {

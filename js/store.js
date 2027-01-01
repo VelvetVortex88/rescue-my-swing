@@ -4,8 +4,10 @@
 //   data/users/<id>/swinglab            settings, misses, plan progress, deletion list
 //   data/users/<id>/swinglab/swings/<swingId>   one document per analyzed swing
 // Each swing is written the moment it is analyzed (with a retry), so one swing can never
-// overwrite another and there is no size ceiling on the vault. localStorage is only a fast
-// local cache (the Claude viewer may not keep it between visits). Account data is MERGED
+// overwrite another and there is no size ceiling on the vault. On this device, settings are
+// cached in localStorage and swing records in IndexedDB (localStorage holds only about 5 MB,
+// which filled up after roughly 100 tracked swings). Outside Claude (the public website) that
+// device copy is the only copy. The Claude viewer may not keep either between visits. Account data is MERGED
 // with the local cache, never blindly replaced. Sample swings stay local and are never
 // uploaded. Videos stay on this device (IndexedDB) because they are large.
 const KEY = 'swinglab.v2', OLD_KEY = 'swinglab.v1';
@@ -18,10 +20,11 @@ export const state = {
 };
 
 const real = s => !s.sample;
+let legacySwings = null; // swings from the old all-in-localStorage cache, moved to IndexedDB on load
 function loadLocal() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { Object.assign(state, JSON.parse(raw)); return; }
+    if (raw) { const o = JSON.parse(raw); if (o.swings?.length) legacySwings = o.swings; Object.assign(state, { ...o, swings: [] }); return; }
     const old = localStorage.getItem(OLD_KEY); // v1 cache: keep the real swings and settings
     if (old) { const o = JSON.parse(old); Object.assign(state, { ...o, swings: (o.swings || []).filter(real), updatedAt: 0 }); }
   } catch { /* storage unavailable */ }
@@ -35,12 +38,59 @@ const queues = new Map(), inflight = new Set(), failed = new Set(), touchTimers 
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { listeners.forEach(fn => { try { fn(state); } catch (e) { console.error(e); } }); }
-function persistLocal() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota or blocked */ } }
+function persistLocal() {
+  try { const { swings, ...rest } = state; localStorage.setItem(KEY, JSON.stringify(rest)); } catch { /* blocked */ }
+  clearTimeout(flushTimer); flushTimer = setTimeout(flushSwings, 250);
+}
+
+// ---- swing records on this device (IndexedDB) ----
+let flushTimer = null, swLoaded = false, localFull = false;
+const written = new Map(); // id -> version last written
+const stamp = r => String(r.updatedAt || r.date || 0);
+export const storageFull = () => localFull;
+async function flushSwings() {
+  clearTimeout(flushTimer);
+  if (!swLoaded) return true; // never write over swings that haven't been read yet
+  const now = new Map(state.swings.map(r => [r.id, r]));
+  const puts = [...now.values()].filter(r => written.get(r.id) !== stamp(r));
+  const dels = [...written.keys()].filter(id => !now.has(id));
+  if (!puts.length && !dels.length) return !localFull;
+  try {
+    const db = await openIdb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction('swings', 'readwrite'), st = tx.objectStore('swings');
+      puts.forEach(r => st.put(JSON.parse(JSON.stringify(r)), r.id)); dels.forEach(id => st.delete(id));
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+    });
+    puts.forEach(r => written.set(r.id, stamp(r))); dels.forEach(id => written.delete(id));
+    if (localFull) { localFull = false; emit(); }
+    return true;
+  } catch (e) {
+    console.warn('saving swings on this device', e);
+    if (!localFull) { localFull = true; emit(); }
+    return false;
+  }
+}
+async function loadLocalSwings() {
+  let stored = [];
+  try {
+    const db = await openIdb();
+    stored = await new Promise((res, rej) => { const r = db.transaction('swings').objectStore('swings').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); });
+  } catch (e) { console.warn('reading swings on this device', e); }
+  stored.forEach(r => written.set(r.id, stamp(r)));
+  const byId = new Map(stored.map(r => [r.id, r]));
+  (legacySwings || []).forEach(r => { if (r?.id && !byId.has(r.id)) byId.set(r.id, r); });
+  state.swings.forEach(r => byId.set(r.id, r)); // analyzed while loading
+  state.swings = [...byId.values()].sort((a, b) => b.date - a.date);
+  swLoaded = true;
+  if (await flushSwings() && legacySwings) { legacySwings = null; persistLocal(); } // old cache moved: drop it from localStorage
+}
 
 export const syncState = () => ({ mode, saving: inflight.size, failed: failed.size, total: state.swings.filter(real).length });
 export const isUnsynced = id => failed.has(id);
 export function syncStatus() {
   if (mode === 'connecting') return 'Loading your swings…';
+  if (localFull) return 'This device is out of space: new swings are not being saved';
   if (mode === 'local') return 'Saved on this device only';
   if (failed.size) return `${failed.size} swing${failed.size > 1 ? 's' : ''} not saved yet`;
   if (inflight.size) return 'Saving…';
@@ -71,7 +121,10 @@ export function save() {
 }
 
 async function writeSwing(rec) {
-  if (mode !== 'cloud' || rec.sample) return mode === 'cloud' ? 'cloud' : 'local';
+  if (mode !== 'cloud' || rec.sample) {
+    const ok = await flushSwings();
+    return mode === 'cloud' ? 'cloud' : ok ? 'local' : 'full';
+  }
   inflight.add(rec.id); emit();
   try {
     await enqueue('sw:' + rec.id, () => withRetry(() => swCol.doc(rec.id).set({ json: JSON.stringify(rec), date: rec.date, updatedAt: rec.updatedAt || rec.date })));
@@ -81,7 +134,8 @@ async function writeSwing(rec) {
 }
 
 // A new analysis: stored locally at once, then written to the account. Resolves to
-// 'cloud' (saved to the account), 'local' (no account storage in this view) or 'failed'.
+// 'cloud' (saved to the account), 'local' (no account storage in this view: saved on this
+// device), 'full' (no account storage and this device is out of space) or 'failed'.
 export async function saveSwing(rec) {
   rec.updatedAt = Date.now();
   if (mode === 'connecting') { if (!state.swings.some(s => s.id === rec.id)) state.swings.unshift(rec); persistLocal(); await ready; }
@@ -108,6 +162,7 @@ export async function retryUnsynced() { const ids = [...failed]; for (const id o
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
 export async function connectCloud() {
+  await loadLocalSwings();
   try {
     if (!window.claude?.use) throw new Error('no runtime');
     const [db, user] = await timeout(Promise.all([window.claude.use('db'), window.claude.use('user')]), 12000);
@@ -150,6 +205,8 @@ export async function connectCloud() {
     for (const s of toUpload) await writeSwing(s);
   } catch {
     mode = 'local'; emit();
+    // this device holds the only copy: ask the browser not to clear it when space runs low
+    try { await navigator.storage?.persist?.(); } catch { }
   } finally { resolveReady(); }
 }
 
@@ -179,7 +236,7 @@ let idb = null;
 function openIdb() {
   if (idb) return idb;
   idb = new Promise((res, rej) => {
-    try { const r = indexedDB.open('swinglab-media', 2); r.onupgradeneeded = () => { ['videos', 'frames'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
+    try { const r = indexedDB.open('swinglab-media', 3); r.onupgradeneeded = () => { ['videos', 'frames', 'swings'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
     catch (e) { rej(e); }
   });
   return idb;
