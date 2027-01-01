@@ -75,8 +75,20 @@ export function swingWindow(fr, aspect) {
   // tracking glitch doesn't last the three frames averaged here)
   const drop = fr.map((f, i) => i ? (hh[i - 1] - hh[i]) / Math.max(1e-3, f.t - fr[i - 1].t) : 0);
   const dropS = drop.map((_, i) => (drop[Math.max(0, i - 1)] + drop[i] + drop[Math.min(n - 1, i + 1)]) / 3);
-  let peak = 0; for (let i = 1; i < n; i++) if (dropS[i] > dropS[peak]) peak = i;
-  let top = 0; for (let i = 0; i <= peak; i++) if (hh[i] > hh[top]) top = i;
+  // A downswing is followed by the hands rising again to the finish within a couple of seconds;
+  // lowering the club after the finish (or a cut in the video) is not. Take the fastest drop
+  // that rises again, or the fastest drop of all if none does.
+  const order = [...dropS.keys()].filter(i => i > 0).sort((x, y) => dropS[y] - dropS[x]);
+  const rises = i => {
+    let before = -Infinity, after = -Infinity;
+    for (let j = i; j >= 0 && fr[i].t - fr[j].t <= 3; j--) before = Math.max(before, hh[j]);
+    for (let j = i + 1; j < n && fr[j].t - fr[i].t <= 2; j++) after = Math.max(after, hh[j]);
+    const low = Math.min(...hh.slice(i, Math.min(n, i + 6)));
+    return after - low >= 0.5 * (before - low) && before - low > 0.3;
+  };
+  let peak = order.slice(0, 40).find(i => dropS[i] > 0 && rises(i)) ?? order[0] ?? 0;
+  // the top: highest hands in the few seconds before the downswing (not an earlier swing's finish)
+  let top = peak; for (let i = peak; i >= 0 && fr[peak].t - fr[i].t <= 3; i--) if (hh[i] > hh[top]) top = i;
   const lo = Math.min(...hh.slice(0, top + 1)), low = lo + 0.25 * (hh[top] - lo), still = spS[peak] * 0.12;
   let addr = 0; for (let i = top; i >= 0; i--) if (hh[i] <= low) { addr = i; break; }
   while (addr > 0 && spS[addr] >= still * 0.5) addr--; // back through the slow takeaway to stillness
@@ -200,6 +212,33 @@ export function locateSwing(raw, aspect) {
     const w = swingWindow(fr, aspect);
     return w.rise < 0.6 ? null : { t0: fr[w.start].t, t1: fr[w.end].t };
   } catch { return null; }
+}
+
+// Every swing in a clip, in time order: [{ t0, t1, tTop }]. The strongest swing is found first
+// (swingWindow), then the stretches before and after it are searched again, so a range clip
+// with several swings yields each one. A stretch only counts if the hands rose well above the
+// hips (a full swing, not a waggle) and came down at a real swing's speed.
+export function findSwings(raw, aspect) {
+  let fr;
+  try { fr = fillGaps(pick(raw), raw).filter(Boolean); } catch { return []; }
+  // split where the golfer was out of sight for a while
+  const runs = []; let cur = [];
+  fr.forEach((f, i) => { if (i && f.t - fr[i - 1].t > 1) { runs.push(cur); cur = []; } cur.push(f); });
+  runs.push(cur);
+  const found = [];
+  const look = (seg, depth) => {
+    if (seg.length < 8 || depth > 12) return;
+    let w; try { w = swingWindow(seg, aspect); } catch { return; }
+    if (w.rise < 0.6 || w.top <= 0) return;
+    found.push({ t0: seg[w.start].t, t1: seg[w.end].t, tTop: seg[w.start + w.top].t, speed: w.peakSpeed });
+    look(seg.slice(0, w.start), depth + 1);
+    look(seg.slice(w.end + 1), depth + 1);
+  };
+  runs.forEach(r => { if (r.length >= 8) look(smooth(r), 0); });
+  const best = Math.max(0, ...found.map(s => s.speed));
+  return found.filter(s => s.speed >= best * 0.3).sort((a, b) => a.t0 - b.t0)
+    .filter((s, i, a) => !i || s.t0 >= a[i - 1].t1 - 0.2) // never the same swing twice
+    .map(({ t0, t1, tTop }) => ({ t0, t1, tTop }));
 }
 
 // ---- main entry ----

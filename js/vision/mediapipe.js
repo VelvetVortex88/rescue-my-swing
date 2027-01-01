@@ -2,7 +2,7 @@
 // browser: the video never leaves the device. The engine and model ship with the app in
 // vendor/mediapipe/ (the Claude viewer only lets a page load its own files), and load the
 // first time a clip is analyzed (about 25 MB, then cached by the browser).
-import { convertTrack, encodeTrack, locateSwing, TrackError } from './track.js';
+import { convertTrack, encodeTrack, findSwings, TrackError } from './track.js';
 import { grabFrame } from './frames.js';
 
 const BASE = new URL('../../vendor/mediapipe/', import.meta.url).href;
@@ -54,35 +54,52 @@ async function openVideo(blob) {
 
 let clock = 0; // MediaPipe's VIDEO mode rejects a timestamp that is not later than the last one it saw, across clips too
 
-export async function trackVideo(blob, { onProgress = () => { }, onStatus = () => { } } = {}) {
-  const lm = await loadTracker((msg, p) => { onStatus(msg); onProgress(p * 0.25); });
-  const { v, dur } = await openVideo(blob);
-  // pass 1: a quick look (8 a second) to find the swing; pass 2: about 30 a second around it
+function sampler(lm, v, onProgress) {
   let ts = clock + 1000;
-  const sample = async (from, to, step, p0, p1, out) => {
+  return async (from, to, step, p0, p1, out) => {
+    out.base = ts + 1000; // the tracker needs ever-increasing timestamps
     for (let t = from; t < to - 1e-3; t += step) {
       v.currentTime = t;
       try { await once(v, 'seeked', 3000); } catch { continue; }
-      ts = Math.max(ts + 1, Math.round(t * 1000) + (out.base || 0)); clock = ts;
+      ts = Math.max(ts + 1, Math.round(t * 1000) + out.base); clock = ts;
       const r = lm.detectForVideo(v, ts);
       const w = r.worldLandmarks?.[0], n = r.landmarks?.[0];
       const img = out.grab ? await grabFrame(v).catch(() => null) : null;
       out.push(w && n ? { t, img, w: w.map(p => [p.x, p.y, p.z]), n: n.map(p => [p.x, p.y, p.visibility ?? 1]) } : { t, img, miss: true });
-      onProgress(p0 + (p1 - p0) * (t - from) / (to - from));
+      onProgress(p0 + (p1 - p0) * (t - from) / Math.max(1e-3, to - from));
       if (out.length % 10 === 0) await new Promise(r => setTimeout(r)); // keep the page responsive
     }
     return out;
   };
-  const aspect = v.videoWidth / v.videoHeight || 9 / 16;
-  let raw;
+}
+
+// Pass 1: a quick look through the whole clip (about 8 frames a second) for every swing in it.
+// Returns { dur, swings: [{ t0, t1, tTop, thumb }] } with a picture of each swing's top.
+export async function scanVideo(blob, { onProgress = () => { }, onStatus = () => { } } = {}) {
+  const lm = await loadTracker((msg, p) => { onStatus(msg); onProgress(p * 0.3); });
+  const { v, dur } = await openVideo(blob);
   try {
-    onStatus('Finding your swing in the clip…');
-    const quick = []; quick.base = ts; await sample(0, dur, Math.max(1 / 8, dur / 80), 0.25, 0.4, quick);
-    const win = dur > 3 ? locateSwing(quick, aspect) : null;
+    onStatus('Looking for swings in your clip…');
+    const aspect = v.videoWidth / v.videoHeight || 9 / 16;
+    const quick = await sampler(lm, v, onProgress)(0, dur, Math.max(1 / 8, dur / 400), 0.3, 0.95, []);
+    const swings = dur > 3 ? findSwings(quick, aspect) : [];
+    for (const s of swings) { v.currentTime = s.tTop; try { await once(v, 'seeked', 3000); s.thumb = await grabFrame(v); } catch { s.thumb = null; } }
+    onProgress(1);
+    return { dur, swings };
+  } finally { URL.revokeObjectURL(v.src); }
+}
+
+// Pass 2: about 30 frames a second over one swing (win = { t0, t1 }, or null for the whole clip).
+export async function trackWindow(blob, win, { onProgress = () => { }, onStatus = () => { } } = {}) {
+  const lm = await loadTracker((msg, p) => { onStatus(msg); onProgress(p * 0.1); });
+  const { v, dur } = await openVideo(blob);
+  let raw;
+  const aspect = v.videoWidth / v.videoHeight || 9 / 16;
+  try {
     const from = win ? Math.max(0, win.t0 - 0.5) : 0, to = win ? Math.min(dur, win.t1 + 0.5) : dur;
     onStatus('Tracking your body frame by frame…');
-    const fine = []; fine.base = ts + 1000; fine.grab = true; // the tracker needs ever-increasing timestamps
-    raw = await sample(from, to, Math.max(1 / 30, (to - from) / 180), 0.4, 0.95, fine);
+    const fine = []; fine.grab = true;
+    raw = await sampler(lm, v, onProgress)(from, to, Math.max(1 / 30, (to - from) / 180), 0.1, 0.95, fine);
   } finally { URL.revokeObjectURL(v.src); }
   onStatus('Measuring your swing…');
   const res = convertTrack(raw, { aspect });
@@ -94,11 +111,19 @@ export async function trackVideo(blob, { onProgress = () => { }, onStatus = () =
   return { ...res, aspect, images };
 }
 
+// Whole job in one go: find the swings, track the strongest (kept for callers that don't pick).
+export async function trackVideo(blob, { onProgress = () => { }, onStatus = () => { } } = {}) {
+  const { swings } = await scanVideo(blob, { onStatus, onProgress: p => onProgress(p * 0.4) });
+  return trackWindow(blob, swings[0] || null, { onStatus, onProgress: p => onProgress(0.4 + p * 0.6) });
+}
+
 export const MediaPipeProvider = {
   id: 'mediapipe', name: 'Real pose tracking (MediaPipe)',
   isAvailable: () => typeof WebAssembly === 'object',
-  async analyze({ blob, onProgress, onStatus }) {
-    const res = await trackVideo(blob, { onProgress, onStatus });
+  scan: ({ blob, onProgress, onStatus }) => scanVideo(blob, { onProgress, onStatus }),
+  // win: one swing from scan(); undefined = find and track the swing in one go
+  async analyze({ blob, win, onProgress, onStatus }) {
+    const res = win === undefined ? await trackVideo(blob, { onProgress, onStatus }) : await trackWindow(blob, win, { onProgress, onStatus });
     const fps = res.frames.length > 1 ? (res.frames.length - 1) / (res.times.at(-1) - res.times[0]) : 30;
     return { frames: res.frames, times: res.times, fps, duration: res.times.at(-1) - res.times[0], ball: res.ball, hasClub: false, tracked: true, synthetic: false,
       view: res.view, mirrored: res.mirrored, turns: res.turns, top: res.top, addr: res.addr, quality: res.quality, track: encodeTrack(res), images: res.images };

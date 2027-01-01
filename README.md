@@ -10,7 +10,7 @@ Open the link on a phone or computer, then record or upload a clip of your swing
 
 ## What it does
 
-- **Capture**: three session modes (outdoor full swing, indoor with a club or training aid, indoor club-free air swing). Record in the app with a countdown and optional auto swing detection, or upload an MP4/MOV. After each clip you confirm the camera view (down-the-line, face-on, 45°) and the session type.
+- **Capture**: three session modes (outdoor full swing, indoor with a club or training aid, indoor club-free air swing). Record in the app with a countdown and optional auto swing detection, or upload an MP4/MOV. A clip with several swings shows a picker: choose one, or analyze them all as separate swings. After each clip you confirm the camera view (down-the-line, face-on, 45°) and the session type.
 - **Analyze**: P1–P8 segmentation (from hand positions when there is no club), a skeleton overlay, telestrator drawing tools and a frame-by-frame scrubber with slow playback.
 - **Diagnose**: root-cause chains with a 1–10 severity, the P-position, cause → effect → ball flight, and one feel cue per fault. Club checks run only when a club is used.
 - **Train**: multi-session plans for the #1 root fault, filterable for indoor/no-club or range, plus a searchable drill library.

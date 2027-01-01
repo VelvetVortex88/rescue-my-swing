@@ -186,6 +186,12 @@ function openIdb() {
 }
 export async function putVideo(id, blob) { try { const db = await openIdb(); await new Promise((res, rej) => { const tx = db.transaction('videos', 'readwrite'); tx.objectStore('videos').put(blob, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
 export async function getVideo(id) { try { const db = await openIdb(); return await new Promise(res => { const r = db.transaction('videos').objectStore('videos').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; } }
+// delete a swing's media: its frame pictures, and its video unless another swing from the same clip uses it
+export async function delMedia(rec) {
+  const key = rec.videoId || rec.id;
+  try { const db = await openIdb(); db.transaction('frames', 'readwrite').objectStore('frames').delete(rec.id); } catch { }
+  if (!state.swings.some(s => s.id !== rec.id && (s.videoId || s.id) === key)) delVideo(key);
+}
 export async function delVideo(id) { try { const db = await openIdb(); const tx = db.transaction(['videos', 'frames'], 'readwrite'); tx.objectStore('videos').delete(id); tx.objectStore('frames').delete(id); } catch { } }
 // frame pictures of a tracked swing: { w, h, blobs: [jpeg, ...] }, one per analyzed frame
 export async function putFrames(id, fr) { try { const db = await openIdb(); await new Promise((res, rej) => { const tx = db.transaction('frames', 'readwrite'); tx.objectStore('frames').put(fr, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }

@@ -1,6 +1,6 @@
 // Swing Vault: chronological swing log with filters, plus advice & drill history.
 import { $, $$, esc, fmtDate, fmtTime, dayKey, shotDate, scoreColor, toast, openModal, closeModal } from './dom.js';
-import { state, save, delVideo, deleteSwing, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
+import { state, save, delMedia, deleteSwing, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
 import { MODES, CLUBS, ANGLES, modeById, clubById, angleById } from '../data/clubs.js';
 import { FAULTS, faultById } from '../data/faults.js';
 import { drillById } from '../data/drills.js';
@@ -96,7 +96,7 @@ function feed() {
   $$('[data-open]', el).forEach(b => b.onclick = async () => { const s = state.swings.find(x => x.id === b.dataset.open); await openRecord(s); location.hash = '#analyze'; });
   $$('[data-del]', el).forEach(b => b.onclick = () => {
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Confirm'; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = 'Delete'; } }, 3000); return; }
-    const id = b.dataset.del; deleteSwing(id); delVideo(id); feed(); toast('Swing deleted');
+    const id = b.dataset.del, rec = state.swings.find(x => x.id === id); deleteSwing(id); if (rec) delMedia(rec); feed(); toast('Swing deleted');
   });
 }
 

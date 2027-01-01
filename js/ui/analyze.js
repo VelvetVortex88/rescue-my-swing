@@ -8,7 +8,7 @@ import { MODES, CLUBS, ANGLES, P_POSITIONS, modeById, clubById, angleById } from
 import { faultById } from '../data/faults.js';
 import { drillById } from '../data/drills.js';
 import { listProviders, setProvider } from '../vision/provider.js';
-import { analyze, rebuild, reanalyze } from '../engine/pipeline.js';
+import { analyze, scanClip, rebuild, reanalyze } from '../engine/pipeline.js';
 import { V, IN } from '../engine/math.js';
 import { Stage, LAYERS } from './stage.js';
 import { envPill } from './drillui.js';
@@ -48,6 +48,7 @@ export function renderAnalyze() {
         <label class="btn" for="upload">${icon.up}Upload MP4 / MOV</label><input id="upload" type="file" accept="video/mp4,video/quicktime,video/*" hidden>
         <button class="btn" type="button" id="demoBtn">${icon.demo}Simulated swing</button>
       </div>
+      ${tracking ? '<p class="small mute" style="margin:0">Best results: one swing per clip. Filmed several? You can pick one or analyze them all.</p>' : ''}
     </div>
   </div>
   <div id="lab"></div>`;
@@ -71,42 +72,112 @@ function bindSetup() {
 const keepLab = fn => { fn(); };
 
 // ---------- analysis entry points ----------
+// ---- progress card shared by every step
+function progressCard(title, msg) {
+  $('#lab').innerHTML = `<div class="card"><h2>${esc(title)}</h2><p class="mute" id="progMsg">${esc(msg)}</p><div class="progress"><i id="prog"></i></div></div>`;
+  return {
+    onProgress: p => { const el = $('#prog'); if (el) el.style.width = (Math.min(1, p) * 100) + '%'; },
+    onStatus: m => { const el = $('#progMsg'); if (el) el.textContent = m; },
+  };
+}
+function errorCard(e, args) {
+  console.error(e);
+  $('#lab').innerHTML = `<div class="card"><h2>Couldn't measure this clip</h2><p>${esc(e.code ? e.message : 'Something went wrong while tracking this clip.')}</p>
+    <p class="small mute">Tips: whole body in frame with space above your head, camera steady at hand height, good light, and start recording a couple of seconds before you swing.</p>
+    <div class="row" style="margin-top:12px"><label class="btn primary" for="upload3">${icon.up}Try another clip</label><input id="upload3" type="file" accept="video/mp4,video/quicktime,video/*" hidden>${args.blob ? '<button class="btn" type="button" id="simInstead">Use the practice engine instead</button>' : ''}</div></div>`;
+  $('#upload3').onchange = ev => { const f = ev.target.files[0]; if (f) handleFile(f); };
+  const si = $('#simInstead'); if (si) si.onclick = () => runAnalysis({ ...args, simulate: true });
+}
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function dropSamples() {
+  const had = state.swings.some(x => x.sample);
+  if (had) { state.swings = state.swings.filter(x => !x.sample); state.misses = state.misses.filter(m => !m.sample); state.sampleCleared = true; save(); }
+  return had;
+}
+const analyzeOpts = (args, prog) => {
+  const s = state.settings, track = !!args.blob && !args.simulate && s.provider !== 'mock';
+  return { blob: args.blob, win: args.win, mode: s.mode, club: s.club, angle: track && s.autoAngle ? 'auto' : s.angle, freeStyle: s.freeStyle, seed: args.seed, ...prog };
+};
+
 async function runAnalysis(args) {
-  const { blob = null, seed, simulate = false, label = '', shotAt = null, shotSrc = null } = args;
+  const { blob = null, simulate = false, label = '', shotAt = null, shotSrc = null } = args;
   const s = state.settings;
   const lab = $('#lab');
   const track = !!blob && !simulate && s.provider !== 'mock';
-  if (simulate) setProvider('mock');
   stage?.stop();
-  lab.innerHTML = `<div class="card"><h2>Analyzing swing</h2><p class="mute" id="progMsg">${track ? 'Getting ready to track your body…' : 'Segmenting P1–P8, measuring and tracing root causes…'}</p><div class="progress"><i id="prog"></i></div></div>`;
   lab.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // a clip may hold several swings: find them first, and let the golfer choose when there are more than one
+  if (track && args.win === undefined) {
+    const prog = progressCard('Analyzing swing', 'Getting ready to track your body…');
+    let scan;
+    try { scan = await scanClip({ blob, ...prog }); } catch (e) { return errorCard(e, args); }
+    const sw = scan?.swings || [];
+    if (sw.length > 1) return showPicker(args, sw);
+    args = { ...args, win: sw[0] || null };
+  }
+  const prog = progressCard('Analyzing swing', track ? 'Tracking your body frame by frame…' : 'Segmenting P1–P8, measuring and tracing root causes…');
+  if (simulate) setProvider('mock');
   let out;
-  try {
-    out = await analyze({ blob, mode: s.mode, club: s.club, angle: track && s.autoAngle ? 'auto' : s.angle, freeStyle: s.freeStyle, seed,
-      onProgress: p => { const el = $('#prog'); if (el) el.style.width = (p * 100) + '%'; },
-      onStatus: m => { const el = $('#progMsg'); if (el) el.textContent = m; } });
-  } catch (e) {
-    console.error(e);
-    lab.innerHTML = `<div class="card"><h2>Couldn't measure this clip</h2><p>${esc(e.code ? e.message : 'Something went wrong while tracking this clip.')}</p>
-      <p class="small mute">Tips: whole body in frame with space above your head, camera steady at hand height, good light, and start recording a couple of seconds before you swing.</p>
-      <div class="row" style="margin-top:12px"><label class="btn primary" for="upload3">${icon.up}Try another clip</label><input id="upload3" type="file" accept="video/mp4,video/quicktime,video/*" hidden>${blob ? '<button class="btn" type="button" id="simInstead">Use the practice engine instead</button>' : ''}</div></div>`;
-    $('#upload3').onchange = ev => { const f = ev.target.files[0]; if (f) handleFile(f); };
-    const si = $('#simInstead'); if (si) si.onclick = () => runAnalysis({ ...args, simulate: true });
-    return;
-  } finally { if (simulate) setProvider(s.provider); }
+  try { out = await analyze(analyzeOpts(args, prog)); }
+  catch (e) { return errorCard(e, args); }
+  finally { if (simulate) setProvider(s.provider); }
   const { record, swing } = out;
   if (label) record.label = label;
-  if (shotAt) { record.shotAt = shotAt; record.shotSrc = shotSrc; }
-  if (blob) { record.hasVideo = await putVideo(record.id, blob); }
+  if (shotAt) { record.shotAt = shotAt + (args.win ? Math.round(args.win.t0 * 1000) : 0); record.shotSrc = shotSrc; }
+  if (args.videoId) { record.videoId = args.videoId; record.hasVideo = true; }
+  else if (blob) record.hasVideo = await putVideo(record.id, blob);
   if (swing.images) await putFrames(record.id, swing.images);
   current = { record, swing, url: blob ? URL.createObjectURL(blob) : null, frames: swing.images || null };
   mountLab();
   showStage();
-  const hadSamples = state.swings.some(x => x.sample);
-  if (hadSamples) { state.swings = state.swings.filter(x => !x.sample); state.misses = state.misses.filter(m => !m.sample); state.sampleCleared = true; save(); }
+  const hadSamples = dropSamples();
   const where = await saveSwing(record);
   const seen = record.trackInfo?.autoAngle ? ` · ${angleById(record.angle).name} view detected` : '';
   toast(where === 'cloud' ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''} · score ${record.diag.score}${seen}` : where === 'local' ? `Saved on this device only · score ${record.diag.score}${seen}` : 'Not saved to your account yet: open Swing Vault to retry');
+}
+
+// Several swings in one clip: a picture of each at the top of the backswing, pick one or take them all.
+function showPicker(args, swings) {
+  const urls = swings.map(w => w.thumb ? URL.createObjectURL(w.thumb) : '');
+  $('#lab').innerHTML = `<div class="card"><h2>We found ${swings.length} swings in this clip</h2>
+    <p class="mute" style="margin-top:0">Tap one to analyze it, or analyze them all. Each is saved as its own swing. Practice swings count too, so skip any you don't want.</p>
+    <div class="picks">${swings.map((w, i) => `<button type="button" class="pick" data-pick="${i}">${urls[i] ? `<img src="${urls[i]}" alt="">` : '<span class="noimg"></span>'}<b>Swing ${i + 1}</b><span class="small mute">at ${clock(w.t0)}</span></button>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" type="button" id="pickAll">Analyze all ${swings.length}</button><span class="small mute">Each swing takes about as long as a single-swing clip.</span></div></div>`;
+  const free = () => urls.forEach(u => u && URL.revokeObjectURL(u));
+  $('#lab .card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $$('[data-pick]').forEach(b => b.onclick = () => { free(); const i = +b.dataset.pick; runAnalysis({ ...args, win: swings[i], label: `${args.label ? args.label + ' · ' : ''}Swing ${i + 1} of ${swings.length}` }); });
+  $('#pickAll').onclick = () => { free(); runAll(args, swings); };
+}
+
+async function runAll(args, swings) {
+  const n = swings.length, done = [], failed = [];
+  let videoId = null;
+  for (let i = 0; i < n; i++) {
+    const prog = progressCard(`Analyzing swing ${i + 1} of ${n}`, 'Tracking your body frame by frame…');
+    const base = prog.onProgress; prog.onProgress = p => base((i + p) / n);
+    let out;
+    try { out = await analyze(analyzeOpts({ ...args, win: swings[i] }, prog)); }
+    catch (e) { console.warn('swing', i + 1, e); failed.push(i + 1); continue; }
+    const { record, swing } = out;
+    record.label = `${args.label ? args.label + ' · ' : ''}Swing ${i + 1} of ${n}`;
+    record.date += i; // keeps them in clip order in the Vault
+    if (args.shotAt) { record.shotAt = args.shotAt + Math.round(swings[i].t0 * 1000); record.shotSrc = args.shotSrc; }
+    // the clip is stored once and shared by its swings
+    if (!videoId) { record.hasVideo = await putVideo(record.id, args.blob); if (record.hasVideo) videoId = record.id; }
+    else { record.videoId = videoId; record.hasVideo = true; }
+    if (swing.images) await putFrames(record.id, swing.images);
+    done.push({ record, swing });
+  }
+  if (!done.length) return errorCard(Object.assign(new Error(`None of the ${n} swings could be measured. Try a clip with your whole body in frame.`), { code: 'none' }), args);
+  const hadSamples = dropSamples();
+  const where = [];
+  for (const d of done) where.push(await saveSwing(d.record));
+  const first = done[0];
+  current = { record: first.record, swing: first.swing, url: URL.createObjectURL(args.blob), frames: first.swing.images || null };
+  mountLab();
+  showStage();
+  const saved = where.includes('failed') ? 'Not all saved to your account yet: open Swing Vault to retry' : where.every(w => w === 'cloud') ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''}` : 'Saved on this device';
+  toast(`${done.length} swing${done.length > 1 ? 's' : ''} analyzed · ${saved}${failed.length ? ` · swing ${failed.join(', ')} couldn't be measured` : ''}. Showing swing 1: the rest are in the Swing Vault.`);
 }
 export function runDemo() { runAnalysis({ seed: undefined }); }
 async function handleFile(file) {
@@ -149,7 +220,7 @@ export async function openRecord(record, quiet) {
   const swing = rebuild(record);
   let url = null;
   let blob = null, frames = null;
-  if (record.hasVideo) { blob = await getVideo(record.id); if (blob) url = URL.createObjectURL(blob); }
+  if (record.hasVideo) { blob = await getVideo(record.videoId || record.id); if (blob) url = URL.createObjectURL(blob); }
   if (record.track && blob) frames = await getFrames(record.id);
   current = { record, swing, url, frames };
   if (root().querySelector('#lab')) mountLab();

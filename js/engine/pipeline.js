@@ -12,10 +12,16 @@ import { decodeTrack } from '../vision/track.js';
 // A clip goes to the active pose provider (real tracking by default); without a clip, or with
 // the simulated engine chosen, the built-in simulator makes a practice swing. angle 'auto'
 // takes the camera view the tracker detected.
-export async function analyze({ blob = null, mode, club, angle, freeStyle, seed, onProgress, onStatus }) {
+// Every swing in a clip, or null when the active provider can't look (simulated engine).
+export async function scanClip({ blob, onProgress, onStatus }) {
+  const pr = getProvider();
+  return pr.id !== 'mock' && pr.scan ? pr.scan({ blob, onProgress, onStatus }) : null;
+}
+
+export async function analyze({ blob = null, win, mode, club, angle, freeStyle, seed, onProgress, onStatus }) {
   const provider = blob && getProvider().id !== 'mock' ? getProvider() : MockProvider;
   const s = seed ?? uid();
-  const result = await provider.analyze({ blob, seed: s, mode, club, freeStyle, angle: angle === 'auto' ? 'dtl' : angle, onProgress, onStatus });
+  const result = await provider.analyze({ blob, win, seed: s, mode, club, freeStyle, angle: angle === 'auto' ? 'dtl' : angle, onProgress, onStatus });
   const detected = result.view?.angle;
   const meta = { mode, club, angle: angle === 'auto' ? (detected || 'dtl') : angle, freeStyle, seed: s, provider: provider.id };
   const out = finish(result, meta);

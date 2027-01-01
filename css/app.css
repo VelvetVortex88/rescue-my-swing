@@ -258,3 +258,10 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   /* messages appear at the top so they never cover the playback controls */
   .toast{top:calc(env(safe-area-inset-top) + 76px);bottom:auto;transform:translate(-50%,-20px)}
 }
+
+/* swing picker: several swings found in one clip */
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-top:10px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);cursor:pointer;color:var(--ink);font:inherit}
+.pick:hover,.pick:focus-visible{border-color:var(--green)}
+.pick img,.pick .noimg{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#000;display:block}
+#lab .card{scroll-margin-top:84px}
