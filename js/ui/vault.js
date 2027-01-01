@@ -92,7 +92,7 @@ function swings() {
 
 function feed() {
   const list = filtered(), el = $('#feed');
-  if (!list.length) { el.innerHTML = `<div class="empty">${state.swings.length ? 'No swings match these filters.' : 'No swings yet. Record, upload or run a simulated swing on the Capture tab.'}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty">${state.swings.length ? 'No swings match these filters.' : 'No swings yet. Record or upload one on the Capture tab.'}</div>`; return; }
   let lastDay = '';
   const byShot = sortBy().startsWith('shot');
   el.innerHTML = list.map(s => {
@@ -111,8 +111,13 @@ function feed() {
   requestAnimationFrame(() => $$('canvas[data-thumb]', el).forEach(c => { const s = state.swings.find(x => x.id === c.dataset.thumb); try { thumb(c, rebuild(s), s, s.phases.P4); } catch { } }));
   $$('[data-open]', el).forEach(b => b.onclick = async () => { const s = state.swings.find(x => x.id === b.dataset.open); await openRecord(s); location.hash = '#analyze'; });
   $$('[data-del]', el).forEach(b => b.onclick = () => {
-    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Confirm'; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = 'Delete'; } }, 3000); return; }
-    const id = b.dataset.del, rec = state.swings.find(x => x.id === id); deleteSwing(id); if (rec) delMedia(rec); feed(); toast('Swing deleted');
+    const id = b.dataset.del, rec = state.swings.find(x => x.id === id); if (!rec) return;
+    const name = rec.label || faultById(rec.diag.root)?.name || 'this swing';
+    const m = openModal(`<h2 id="modalTitle">Delete this swing?</h2>
+      <p><b>${esc(name)}</b>, ${rec.shotAt ? 'filmed ' + fmtDate(rec.shotAt) : 'uploaded ' + fmtDate(rec.date)}.</p>
+      <p>This removes the swing${rec.hasVideo ? ' and its video' : ''}${syncState().mode === 'cloud' ? ' from your account and this device' : ' from this device'}. It can't be undone.</p>
+      <div class="row" style="margin-top:12px"><button class="btn danger" type="button" id="d1Go">Delete swing</button><button class="btn" type="button" data-close>Cancel</button></div>`);
+    $('#d1Go', m).onclick = () => { deleteSwing(id); delMedia(rec); closeModal(); renderVault(); toast('Swing deleted'); };
   });
 }
 

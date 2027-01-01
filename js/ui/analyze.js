@@ -29,46 +29,32 @@ export function renderAnalyze() {
   s.provider = setProvider(s.provider);
   const provs = listProviders(), tracking = s.provider !== 'mock';
   root().innerHTML = `
-  <div class="head"><div><h1>Capture and analyze</h1><p class="mute">Pick where you are swinging, then record, upload or run a simulated swing.</p></div>
-    <button class="btn" type="button" id="toCompare">${icon.cmp}Sync comparison</button></div>
-  <div class="setup">
-    <div class="card"><h2>Session mode</h2>
-      <div class="modes" role="group" aria-label="Session mode">${MODES.map(m => `<button type="button" class="mode" data-mode="${m.id}" aria-pressed="${m.id === s.mode}">${MODE_ICON[m.id]}<b>${esc(m.name)}</b><span>${esc(m.blurb)}</span></button>`).join('')}</div>
+  <div class="head"><div><h1>Analyze your swing</h1><p class="mute">Film one swing with your whole body in the frame, from behind you or in front of you. Then record or upload it.</p></div></div>
+  <div class="card capture">
+    <div class="inputs big">
+      <button class="btn primary" type="button" id="recBtn">${icon.rec}Record a swing</button>
+      <label class="btn" for="upload">${icon.up}Upload a video</label><input id="upload" type="file" accept="video/mp4,video/quicktime,video/*" hidden>
     </div>
-    <div class="card opts">
-      ${!M.hasClub ? `<div class="optrow"><span>Hands</span><div class="seg" role="group" aria-label="Club-free style"><button type="button" data-free="clasp" aria-pressed="${s.freeStyle === 'clasp'}">Clasped</button><button type="button" data-free="cross" aria-pressed="${s.freeStyle === 'cross'}">Arms crossed</button></div></div>` : ''}
-      <div class="optrow"><span>${M.hasClub ? 'Club' : 'Club intent'}</span><select id="clubSel" aria-label="Club">${CLUBS.map(c => `<option value="${c.id}" ${c.id === s.club ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-      <div class="optrow"><span>Camera angle</span><div class="seg" role="group" aria-label="Camera angle">${ANGLES.map(a => `<button type="button" data-angle="${a.id}" aria-pressed="${a.id === s.angle}">${esc(a.short)}</button>`).join('')}</div></div>
-      <p class="small mute" style="margin:0">${esc(angleById(s.angle).name)} checks: ${esc(angleById(s.angle).checks)}.</p>
-      <div class="optrow"><span>Video analysis</span><select id="provSel" aria-label="Video analysis">${provs.filter(p => p.available).map(p => `<option value="${p.id}" ${p.id === s.provider ? 'selected' : ''}>${p.id === 'mock' ? 'Simulated (practice engine)' : esc(p.name)}</option>`).join('')}</select></div>
-      <p class="small mute" style="margin:0">${tracking ? 'Clips are measured from your body in the video, on this device. The club itself is not tracked yet, so checks are body-only.' : 'Clips are not measured: the figure and results come from the practice engine.'}</p>
-      <p class="small" style="margin:0">Your next swing will be saved as <b>${esc(M.name)} · ${esc(clubById(s.club).name)}${M.hasClub ? '' : ' intent'} · ${tracking && s.autoAngle ? 'camera view detected from the video' : esc(angleById(s.angle).name)}</b>.</p>
-      <div class="inputs">
-        <button class="btn primary" type="button" id="recBtn">${icon.rec}Record swing</button>
-        <label class="btn" for="upload">${icon.up}Upload MP4 / MOV</label><input id="upload" type="file" accept="video/mp4,video/quicktime,video/*" hidden>
-        <button class="btn" type="button" id="demoBtn">${icon.demo}Simulated swing</button>
-      </div>
-      ${tracking ? '<p class="small mute" style="margin:0">Best results: one swing per clip. Filmed several? You can pick one or analyze them all.</p>' : ''}
-      ${window.claude?.use ? '' : `<p class="note small" style="margin:0"><b>Your swings stay on this phone</b>, in this browser: nothing is uploaded. To keep them safe, add this page to your Home Screen (in Safari: Share, then Add to Home Screen) and use <b>Back up</b> in the Swing Vault now and then. Backups hold your results, not the videos. Clearing your browser data or private browsing removes them.</p>`}
-    </div>
+    <p class="small mute" style="margin:0">${tracking ? 'Best results: one swing per clip. Filmed several? You can pick one or analyze them all. ' : ''}After you choose a clip you'll be asked which view you filmed and what kind of swing it was.</p>
+    ${window.claude?.use ? '' : `<p class="note small" style="margin:0"><b>Your swings stay on this phone</b>, in this browser: nothing is uploaded. To keep them safe, add this page to your Home Screen (in Safari: Share, then Add to Home Screen) and use it from there. The Home Screen app keeps its own swings, separate from Safari. Use <b>Back up</b> in the Swing Vault now and then: backups hold your results, not the videos. Clearing your browser data or private browsing removes them.</p>`}
+    <details class="more"><summary>More options</summary>
+      <div class="optrow"><span>How clips are measured</span><select id="provSel" aria-label="How clips are measured">${provs.filter(p => p.available).map(p => `<option value="${p.id}" ${p.id === s.provider ? 'selected' : ''}>${p.id === 'mock' ? 'Practice engine: no real measuring' : 'From your body in the video (recommended)'}</option>`).join('')}</select></div>
+      <p class="small mute" style="margin:0">${tracking ? 'Your body is tracked in the video, on this device. The club itself is not tracked yet, so checks are body-only. The first analysis downloads the tracker (about 25 MB).' : 'Clips are not measured: the figure and results come from the practice engine.'}</p>
+      <div class="row"><button class="btn" type="button" id="demoBtn">${icon.demo}Try a demo swing</button><span class="small mute">A made-up swing to explore the app. It isn't saved.</span></div>
+    </details>
   </div>
   <div id="lab"></div>`;
   bindSetup();
   if (current) mountLab();
-  else { const last = state.swings[0]; if (last) openRecord(last, true); else $('#lab').innerHTML = `<div class="empty">${syncState().mode === 'connecting' ? 'Loading your Swing Vault…' : 'No swings yet. Record, upload or run a simulated swing above.'}</div>`; }
+  else { const last = state.swings[0]; if (last) openRecord(last, true); else $('#lab').innerHTML = `<div class="empty">${syncState().mode === 'connecting' ? 'Loading your Swing Vault…' : 'No swings yet. Record or upload one above.'}</div>`; }
 }
 
 function bindSetup() {
   const r = root(), s = state.settings;
-  r.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { s.mode = b.dataset.mode; save(); keepLab(renderAnalyze); });
-  r.querySelectorAll('[data-free]').forEach(b => b.onclick = () => { s.freeStyle = b.dataset.free; save(); keepLab(renderAnalyze); });
-  r.querySelectorAll('[data-angle]').forEach(b => b.onclick = () => { s.angle = b.dataset.angle; save(); keepLab(renderAnalyze); });
-  $('#clubSel').onchange = e => { s.club = e.target.value; save(); };
   $('#provSel').onchange = e => { s.provider = setProvider(e.target.value); save(); keepLab(renderAnalyze); };
   $('#demoBtn').onclick = () => runDemo();
   $('#upload').onchange = e => { const f = e.target.files[0]; if (f) handleFile(f); e.target.value = ''; };
   $('#recBtn').onclick = () => openRecorder();
-  $('#toCompare').onclick = () => { location.hash = '#compare'; };
 }
 const keepLab = fn => { fn(); };
 
@@ -123,6 +109,11 @@ async function runAnalysis(args) {
   catch (e) { return errorCard(e, args); }
   finally { if (simulate) setProvider(s.provider); }
   const { record, swing } = out;
+  if (args.demo) { // explore the app: shown, never saved
+    record.demo = true; record.label = 'Demo swing (not saved)';
+    current = { record, swing, url: null, frames: null }; mountLab(); showStage();
+    return toast('Demo swing: made up, and not saved to your Swing Vault');
+  }
   if (label) record.label = label;
   if (shotAt) { record.shotAt = shotAt + (args.win ? Math.round(args.win.t0 * 1000) : 0); record.shotSrc = shotSrc; }
   if (args.videoId) { record.videoId = args.videoId; record.hasVideo = true; }
@@ -180,7 +171,7 @@ async function runAll(args, swings) {
   const saved = where.includes('full') ? 'Not all saved: this device is out of space' : where.includes('failed') ? 'Not all saved to your account yet: open Swing Vault to retry' : where.every(w => w === 'cloud') ? `Saved to your account${hadSamples ? ' (sample swings removed)' : ''}` : 'Saved on this device';
   toast(`${done.length} swing${done.length > 1 ? 's' : ''} analyzed · ${saved}${failed.length ? ` · swing ${failed.join(', ')} couldn't be measured` : ''}. Showing swing 1: the rest are in the Swing Vault.`);
 }
-export function runDemo() { runAnalysis({ seed: undefined }); }
+export function runDemo() { runAnalysis({ seed: undefined, demo: true }); }
 async function handleFile(file) {
   if (!/video|quicktime/.test(file.type) && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) { toast('Choose an MP4 or MOV video'); return; }
   const shot = await readCaptureDate(file);
@@ -203,13 +194,21 @@ function confirmClip(go, info = {}) {
     ${seg('a', views, tracking && s.autoAngle ? 'auto' : s.angle)}
     <h3 style="margin-top:16px">What kind of swing?</h3>
     ${seg('m', MODES, s.mode)}
+    <div class="row" style="margin-top:12px;align-items:flex-end">
+      <label class="field" style="flex:1;min-width:140px"><span id="cClubL">${modeById(s.mode).hasClub ? 'Club' : 'Club you were imagining'}</span><select id="cClub">${CLUBS.map(c => `<option value="${c.id}" ${c.id === s.club ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <div id="cFreeW" ${modeById(s.mode).hasClub ? 'hidden' : ''}><span class="small mute">Hands</span>${seg('f', [{ id: 'clasp', name: 'Clasped' }, { id: 'cross', name: 'Arms crossed' }], s.freeStyle === 'cross' ? 'cross' : 'clasp')}</div>
+    </div>
     <div class="row" style="margin-top:16px"><button class="btn primary" type="button" id="cGo">Analyze swing</button></div>`, () => { if (!done) { done = true; go({ shotAt: info.shotAt || null, shotSrc: info.src || null }); } });
   let done = false;
-  ['a', 'm'].forEach(k => $$(`[data-c${k}]`, body).forEach(b => b.onclick = () => { $$(`[data-c${k}]`, body).forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+  ['a', 'm', 'f'].forEach(k => $$(`[data-c${k}]`, body).forEach(b => b.onclick = () => {
+    $$(`[data-c${k}]`, body).forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (k === 'm') { const club = modeById(b.dataset.cm).hasClub; $('#cFreeW', body).hidden = club; $('#cClubL', body).textContent = club ? 'Club' : 'Club you were imagining'; }
+  }));
   $('#cGo', body).onclick = () => {
     const a = $('[data-ca][aria-pressed=true]', body).dataset.ca;
     s.autoAngle = a === 'auto'; if (a !== 'auto') s.angle = a;
     s.mode = $('[data-cm][aria-pressed=true]', body).dataset.cm;
+    s.club = $('#cClub', body).value; s.freeStyle = $('[data-cf][aria-pressed=true]', body).dataset.cf;
     const v = $('#cShot', body).value, same = info.shotAt && v === toLocalInput(info.shotAt);
     const shot = same ? info.shotAt : v ? new Date(v).getTime() : null;
     const o = { label: $('#cLabel', body).value.trim(), shotAt: shot, shotSrc: shot ? (same ? info.src : 'manual') : null };
@@ -423,7 +422,7 @@ function renderReport() {
   const fmtVal = (f, v) => `${v}${/Turn|turn|Seq|Dir|Steep|plane|lag|Elbow|leadArm|Pivot|posture/i.test(f.metric) ? '°' : f.metric === 'balance' ? '%' : ' in'}`;
   $('#report').innerHTML = `<div class="card">
     <div class="score">${ring(d.score)}<div><h2 style="margin:0">${r.label ? esc(r.label) : 'Swing efficiency'}</h2><p class="small mute" style="margin:2px 0 0">${esc(M.name)} · ${esc(angleById(r.angle).name)}</p>
-      <p class="small mute" style="margin:2px 0 0">${r.shotAt ? `Filmed ${fmtDate(r.shotAt)}, ${fmtTime(r.shotAt)} · ` : ''}${r.sample ? 'Sample' : 'Uploaded'} ${fmtDate(r.date)}, ${fmtTime(r.date)}</p></div></div>
+      <p class="small mute" style="margin:2px 0 0">${r.shotAt ? `Filmed ${fmtDate(r.shotAt)}, ${fmtTime(r.shotAt)} · ` : ''}${r.demo ? 'Made up to show how the app works: not saved' : `${r.sample ? 'Sample' : 'Uploaded'} ${fmtDate(r.date)}, ${fmtTime(r.date)}`}</p></div></div>
     ${r.sample ? '<p class="note" style="margin-top:12px"><b>This is a sample swing</b>, included so you can explore the app. It is not one you recorded. Sample swings disappear as soon as you save your first own swing.</p>' : ''}
     <p style="margin-top:12px">${esc(d.summary)}</p>
     ${d.chain.length > 1 ? `<div class="chain" aria-label="Cause and effect chain">${d.chain.map(id => `<span class="pill">${esc(faultById(id).name)} · ${faultById(id).pos}</span>`).join('<i>→</i>')}</div>` : ''}

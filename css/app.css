@@ -48,7 +48,13 @@ main{padding:clamp(14px,2.4vw,28px);padding-bottom:40px;max-width:1400px;width:1
   main{padding-bottom:calc(var(--nav) + 40px + env(safe-area-inset-bottom))}
   .sync{display:none}
 }
-@media(max-width:520px){.brand span{display:none}.top{gap:8px}}
+@media(max-width:520px){.brand{font-size:19px;gap:7px}.top{gap:8px}#quickBtn{padding-inline:12px}}
+@media(max-width:340px){.brand span{display:none}}
+.btn.icon{width:44px;height:44px;padding:0;justify-content:center}
+.capture{display:grid;gap:12px}
+.inputs.big .btn{flex:1 1 150px;min-height:54px;justify-content:center;font-size:17px}
+.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.more[open]{display:grid;gap:10px}
 
 /* controls */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink);white-space:nowrap}

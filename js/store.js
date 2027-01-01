@@ -121,6 +121,7 @@ export function save() {
 }
 
 async function writeSwing(rec) {
+  if (rec.demo) return 'demo';
   if (mode !== 'cloud' || rec.sample) {
     const ok = await flushSwings();
     return mode === 'cloud' ? 'cloud' : ok ? 'local' : 'full';

@@ -8,6 +8,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rescue Swing">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141b1f" media="(prefers-color-scheme: dark)">
 </head>
 <body>
 <div class="shell">
@@ -18,10 +27,7 @@
     </a>
     <span class="sync" id="sync">This device</span>
     <button class="btn ghost" id="quickBtn" type="button">Quick check</button>
-    <div class="seg look" role="group" aria-label="Display mode">
-      <button type="button" data-look="range">Range</button>
-      <button type="button" data-look="studio">Studio</button>
-    </div>
+    <button class="btn ghost icon look" id="lookBtn" type="button" aria-label="Switch to light colours" title="Switch to light colours"></button>
   </header>
 
   <nav class="nav" aria-label="Main">

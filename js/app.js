@@ -13,11 +13,14 @@ import { openQuick } from './ui/quick.js';
 const VIEWS = { analyze: renderAnalyze, vault: renderVault, plan: renderPlan, progress: renderProgress };
 let currentView = null;
 
+const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 function applyLook() {
   const viewerTheme = document.documentElement.dataset.theme;
   const look = state.settings.theme || (viewerTheme === 'light' ? 'studio' : viewerTheme === 'dark' ? 'range' : matchMedia('(prefers-color-scheme: light)').matches ? 'studio' : 'range');
   document.documentElement.dataset.look = look;
-  $$('button[data-look]').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === look));
+  const lb = $('#lookBtn'), next = look === 'range' ? 'light' : 'dark';
+  if (lb) { lb.innerHTML = look === 'range' ? SUN : MOON; lb.setAttribute('aria-label', `Switch to ${next} colours`); lb.title = `Switch to ${next} colours`; }
 }
 
 function route() {
@@ -35,7 +38,7 @@ function route() {
 function boot() {
   state.settings.provider = setProvider(state.settings.provider || 'mock');
   applyLook();
-  $$('button[data-look]').forEach(b => b.onclick = () => { state.settings.theme = b.dataset.look; save(); applyLook(); if (currentView) route(); });
+  $('#lookBtn').onclick = () => { state.settings.theme = document.documentElement.dataset.look === 'range' ? 'studio' : 'range'; save(); applyLook(); if (currentView) route(); };
   $('#quickBtn').onclick = () => openQuick();
   new MutationObserver(() => { if (!state.settings.theme) applyLook(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   onChange(() => { const el = $('#sync'); el.textContent = syncStatus(); el.dataset.state = syncState().failed ? 'failed' : syncState().mode; });
