@@ -4,7 +4,7 @@
 
 A golf swing analysis and training app that works like a biomechanics coach. It is a static web app: plain HTML, CSS and JavaScript modules, with no build step.
 
-**Try it:** https://velvetvortex88.github.io/swing-lab-coach-app/
+**Try it:** https://velvetvortex88.github.io/rescue-my-swing/
 
 Open the link on a phone or computer, then record or upload a clip of your swing. Everything runs in your browser: your videos and swings stay on your device and are never uploaded. Because of that, clearing your browser data removes your saved swings, so use **Back up** in the Swing Vault to keep a copy. The first analysis downloads the pose tracker (about 25 MB).
 
