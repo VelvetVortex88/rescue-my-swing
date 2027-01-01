@@ -1,6 +1,6 @@
 // Swing Vault: chronological swing log with filters, plus advice & drill history.
 import { $, $$, esc, fmtDate, fmtTime, dayKey, shotDate, scoreColor, toast, openModal, closeModal } from './dom.js';
-import { state, save, delMedia, deleteSwing, storageFull, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
+import { state, save, delMedia, clearMedia, deleteSwing, storageFull, syncState, syncStatus, isUnsynced, retryUnsynced, backupJSON, restoreJSON } from '../store.js';
 import { MODES, CLUBS, ANGLES, modeById, clubById, angleById } from '../data/clubs.js';
 import { FAULTS, faultById } from '../data/faults.js';
 import { drillById } from '../data/drills.js';
@@ -22,17 +22,32 @@ export function renderVault() {
   const cs = $('#clearSample'); if (cs) cs.onclick = () => { state.swings = state.swings.filter(s => !s.sample); state.misses = state.misses.filter(m => !m.sample); state.sampleCleared = true; save(); renderVault(); toast('Sample data removed'); };
   const rt = $('#retrySync'); if (rt) rt.onclick = async () => { rt.disabled = true; const left = await retryUnsynced(); toast(left ? `${left} still not saved: check your connection` : 'All swings saved to your account'); renderVault(); };
   $('#backupBtn').onclick = backup; $('#restoreBtn').onclick = restore;
+  const da = $('#delAll'); if (da) da.onclick = deleteAll;
   f.tab === 'swings' ? swings() : advice();
 }
 
 function syncBanner() {
   const st = syncState();
-  const tools = '<span class="row"><button class="btn sm" type="button" id="backupBtn">Back up</button><button class="btn sm" type="button" id="restoreBtn">Restore</button></span>';
+  const tools = `<span class="row"><button class="btn sm" type="button" id="backupBtn">Back up</button><button class="btn sm" type="button" id="restoreBtn">Restore</button>${state.swings.length ? '<button class="btn sm ghost danger" type="button" id="delAll">Delete all</button>' : ''}</span>`;
   if (st.mode === 'cloud' && !st.failed) return `<p class="row between small" style="margin:0 0 12px"><span class="pill g">✓ ${esc(syncStatus())}</span>${tools}</p>`;
   if (st.mode === 'cloud') return `<p class="note row between">${esc(syncStatus())}. They are kept on this device until saved. <span class="row"><button class="btn sm primary" type="button" id="retrySync">Retry now</button>${tools}</span></p>`;
   if (st.mode === 'connecting') return `<p class="row between small" style="margin:0 0 12px"><span class="pill">${esc(syncStatus())}</span>${tools}</p>`;
   if (storageFull()) return `<p class="note row between" style="border-color:var(--red)"><span><b>This device is out of space</b>, so new swings are not being saved. Delete old swings here or free up space on your phone, then try again.</span> ${tools}</p>`;
   return `<p class="note row between">Swings are saved on this device, in this browser, and nowhere else. Add this page to your Home Screen so the browser keeps them, and use Back up now and then to keep a copy of your results (videos aren't included). ${tools}</p>`;
+}
+
+function deleteAll() {
+  const n = state.swings.length, cloud = syncState().mode === 'cloud';
+  const b = openModal(`<h2 id="modalTitle">Delete all ${n} swing${n === 1 ? '' : 's'}?</h2>
+    <p>This removes every swing and its video${cloud ? ' from your account and this device' : ' from this device'}. It can't be undone.</p>
+    <p class="small mute">Want to keep your results? Use Back up first (videos aren't included).</p>
+    <div class="row" style="margin-top:12px"><button class="btn danger" type="button" id="daGo">Delete all</button><button class="btn" type="button" data-close>Cancel</button></div>`);
+  $('#daGo', b).onclick = async () => {
+    [...state.swings].forEach(s => deleteSwing(s.id));
+    state.misses = state.misses.filter(m => !m.sample); state.sampleCleared = true; save();
+    await clearMedia();
+    closeModal(); renderVault(); toast('All swings deleted');
+  };
 }
 
 async function backup() {

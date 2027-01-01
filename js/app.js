@@ -3,7 +3,6 @@ import { $, $$ } from './ui/dom.js';
 import { state, save, connectCloud, onChange, syncStatus, syncState } from './store.js';
 import { getCurrent } from './ui/analyze.js';
 import { setProvider } from './vision/provider.js';
-import { sampleHistory, sampleMisses } from './engine/pipeline.js';
 import { renderAnalyze, showCompare, leaveAnalyze } from './ui/analyze.js';
 import { leaveCompare } from './ui/compare.js';
 import { renderVault } from './ui/vault.js';
@@ -44,7 +43,6 @@ function boot() {
   route();
   // Only after the account copy has loaded do we know whether this is really a first visit.
   connectCloud().then(() => {
-    if (!state.swings.length && !state.sampleCleared) { state.swings = sampleHistory(); state.misses = [...state.misses, ...sampleMisses()]; save(); }
     $('#sync').textContent = syncStatus();
     if (!(currentView === 'analyze' && getCurrent())) route();
   });

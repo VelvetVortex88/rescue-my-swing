@@ -17,8 +17,8 @@ export function renderPlan() {
   const plan = buildPlan(fid, env);
   const done = Object.keys(state.planDone).filter(k => plan.sessions.some(s => s.id === k)).length;
   el.innerHTML = `
-  <div class="hero"><div><h1>Fix ${esc(f.name.toLowerCase())} first</h1>
-    <p class="mute">${state.planFault && state.planFault !== auto ? 'Chosen by you.' : 'Your most frequent root cause across recent analyses.'} Occurs at ${f.pos}. ${done}/${plan.sessions.length} sessions done.</p></div>
+  <div class="hero"><div><h1>${/ first$/i.test(f.name) ? `Fix it: ${esc(f.name.toLowerCase())}` : `Fix ${esc(f.name.toLowerCase())} first`}</h1>
+    <p class="mute">${state.planFault && state.planFault !== auto ? 'Chosen by you.' : auto ? 'Your most frequent root cause across recent analyses.' : 'An example plan: analyze a swing and this becomes a plan for your own #1 fault. You can also pick a fault.'} Occurs at ${f.pos}. ${done}/${plan.sessions.length} sessions done.</p></div>
     <div class="grid" style="gap:10px">
       <label class="field">Target fault<select id="pFault">${FAULTS.map(x => `<option value="${x.id}" ${x.id === fid ? 'selected' : ''}>${esc(x.name)}${x.id === auto ? ' (detected #1)' : ''}</option>`).join('')}</select></label>
       <div class="seg" role="group" aria-label="Session type">${[['indoor', 'Indoor / no club needed'], ['range', 'Range'], ['all', 'Both']].map(([k, n]) => `<button type="button" data-penv="${k}" aria-pressed="${env === k}">${n}</button>`).join('')}</div>

@@ -249,6 +249,7 @@ export async function delMedia(rec) {
   try { const db = await openIdb(); db.transaction('frames', 'readwrite').objectStore('frames').delete(rec.id); } catch { }
   if (!state.swings.some(s => s.id !== rec.id && (s.videoId || s.id) === key)) delVideo(key);
 }
+export async function clearMedia() { try { const db = await openIdb(); const tx = db.transaction(['videos', 'frames'], 'readwrite'); tx.objectStore('videos').clear(); tx.objectStore('frames').clear(); } catch { } }
 export async function delVideo(id) { try { const db = await openIdb(); const tx = db.transaction(['videos', 'frames'], 'readwrite'); tx.objectStore('videos').delete(id); tx.objectStore('frames').delete(id); } catch { } }
 // frame pictures of a tracked swing: { w, h, blobs: [jpeg, ...] }, one per analyzed frame
 export async function putFrames(id, fr) { try { const db = await openIdb(); await new Promise((res, rej) => { const tx = db.transaction('frames', 'readwrite'); tx.objectStore('frames').put(fr, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
