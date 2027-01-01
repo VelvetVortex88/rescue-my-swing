@@ -3,6 +3,7 @@
 // vendor/mediapipe/ (the Claude viewer only lets a page load its own files), and load the
 // first time a clip is analyzed (about 25 MB, then cached by the browser).
 import { convertTrack, encodeTrack, locateSwing, TrackError } from './track.js';
+import { grabFrame } from './frames.js';
 
 const BASE = new URL('../../vendor/mediapipe/', import.meta.url).href;
 let landmarker = null;
@@ -65,7 +66,8 @@ export async function trackVideo(blob, { onProgress = () => { }, onStatus = () =
       ts = Math.max(ts + 1, Math.round(t * 1000) + (out.base || 0)); clock = ts;
       const r = lm.detectForVideo(v, ts);
       const w = r.worldLandmarks?.[0], n = r.landmarks?.[0];
-      out.push(w && n ? { t, w: w.map(p => [p.x, p.y, p.z]), n: n.map(p => [p.x, p.y, p.visibility ?? 1]) } : { t, miss: true });
+      const img = out.grab ? await grabFrame(v).catch(() => null) : null;
+      out.push(w && n ? { t, img, w: w.map(p => [p.x, p.y, p.z]), n: n.map(p => [p.x, p.y, p.visibility ?? 1]) } : { t, img, miss: true });
       onProgress(p0 + (p1 - p0) * (t - from) / (to - from));
       if (out.length % 10 === 0) await new Promise(r => setTimeout(r)); // keep the page responsive
     }
@@ -79,13 +81,17 @@ export async function trackVideo(blob, { onProgress = () => { }, onStatus = () =
     const win = dur > 3 ? locateSwing(quick, aspect) : null;
     const from = win ? Math.max(0, win.t0 - 0.5) : 0, to = win ? Math.min(dur, win.t1 + 0.5) : dur;
     onStatus('Tracking your body frame by frame…');
-    const fine = []; fine.base = ts + 1000; // the tracker needs ever-increasing timestamps
+    const fine = []; fine.base = ts + 1000; fine.grab = true; // the tracker needs ever-increasing timestamps
     raw = await sample(from, to, Math.max(1 / 30, (to - from) / 180), 0.4, 0.95, fine);
   } finally { URL.revokeObjectURL(v.src); }
   onStatus('Measuring your swing…');
   const res = convertTrack(raw, { aspect });
   onProgress(1);
-  return { ...res, aspect };
+  // the exact pictures the skeleton was measured on, one per analyzed frame
+  const byT = new Map(raw.map(e => [e.t, e.img]));
+  const blobs = res.times.map(t => byT.get(t));
+  const images = blobs.every(Boolean) ? { w: v.videoWidth, h: v.videoHeight, blobs } : null;
+  return { ...res, aspect, images };
 }
 
 export const MediaPipeProvider = {
@@ -95,6 +101,6 @@ export const MediaPipeProvider = {
     const res = await trackVideo(blob, { onProgress, onStatus });
     const fps = res.frames.length > 1 ? (res.frames.length - 1) / (res.times.at(-1) - res.times[0]) : 30;
     return { frames: res.frames, times: res.times, fps, duration: res.times.at(-1) - res.times[0], ball: res.ball, hasClub: false, tracked: true, synthetic: false,
-      view: res.view, mirrored: res.mirrored, turns: res.turns, top: res.top, addr: res.addr, quality: res.quality, track: encodeTrack(res) };
+      view: res.view, mirrored: res.mirrored, turns: res.turns, top: res.top, addr: res.addr, quality: res.quality, track: encodeTrack(res), images: res.images };
   },
 };

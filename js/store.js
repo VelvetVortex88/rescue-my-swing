@@ -179,11 +179,14 @@ let idb = null;
 function openIdb() {
   if (idb) return idb;
   idb = new Promise((res, rej) => {
-    try { const r = indexedDB.open('swinglab-media', 1); r.onupgradeneeded = () => r.result.createObjectStore('videos'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
+    try { const r = indexedDB.open('swinglab-media', 2); r.onupgradeneeded = () => { ['videos', 'frames'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
     catch (e) { rej(e); }
   });
   return idb;
 }
 export async function putVideo(id, blob) { try { const db = await openIdb(); await new Promise((res, rej) => { const tx = db.transaction('videos', 'readwrite'); tx.objectStore('videos').put(blob, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
 export async function getVideo(id) { try { const db = await openIdb(); return await new Promise(res => { const r = db.transaction('videos').objectStore('videos').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; } }
-export async function delVideo(id) { try { const db = await openIdb(); db.transaction('videos', 'readwrite').objectStore('videos').delete(id); } catch { } }
+export async function delVideo(id) { try { const db = await openIdb(); const tx = db.transaction(['videos', 'frames'], 'readwrite'); tx.objectStore('videos').delete(id); tx.objectStore('frames').delete(id); } catch { } }
+// frame pictures of a tracked swing: { w, h, blobs: [jpeg, ...] }, one per analyzed frame
+export async function putFrames(id, fr) { try { const db = await openIdb(); await new Promise((res, rej) => { const tx = db.transaction('frames', 'readwrite'); tx.objectStore('frames').put(fr, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch { return false; } }
+export async function getFrames(id) { try { const db = await openIdb(); return await new Promise(res => { const r = db.transaction('frames').objectStore('frames').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; } }

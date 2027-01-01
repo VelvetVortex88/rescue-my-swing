@@ -2,7 +2,8 @@
 import { $, $$, esc, toast, openModal, closeModal, ring, sevColor, icon, fmtDate, fmtTime, toLocalInput } from './dom.js';
 import { readCaptureDate } from '../vision/meta.js';
 import { walkthrough } from '../engine/walkthrough.js';
-import { state, save, putVideo, getVideo, saveSwing, touchSwing, syncState } from '../store.js';
+import { state, save, putVideo, getVideo, putFrames, getFrames, saveSwing, touchSwing, syncState } from '../store.js';
+import { extractFrames, frameImages } from '../vision/frames.js';
 import { MODES, CLUBS, ANGLES, P_POSITIONS, modeById, clubById, angleById } from '../data/clubs.js';
 import { faultById } from '../data/faults.js';
 import { drillById } from '../data/drills.js';
@@ -97,7 +98,8 @@ async function runAnalysis(args) {
   if (label) record.label = label;
   if (shotAt) { record.shotAt = shotAt; record.shotSrc = shotSrc; }
   if (blob) { record.hasVideo = await putVideo(record.id, blob); }
-  current = { record, swing, url: blob ? URL.createObjectURL(blob) : null };
+  if (swing.images) await putFrames(record.id, swing.images);
+  current = { record, swing, url: blob ? URL.createObjectURL(blob) : null, frames: swing.images || null };
   mountLab();
   showStage();
   const hadSamples = state.swings.some(x => x.sample);
@@ -146,9 +148,25 @@ function confirmClip(go, info = {}) {
 export async function openRecord(record, quiet) {
   const swing = rebuild(record);
   let url = null;
-  if (record.hasVideo) { const b = await getVideo(record.id); if (b) url = URL.createObjectURL(b); }
-  current = { record, swing, url };
+  let blob = null, frames = null;
+  if (record.hasVideo) { blob = await getVideo(record.id); if (blob) url = URL.createObjectURL(blob); }
+  if (record.track && blob) frames = await getFrames(record.id);
+  current = { record, swing, url, frames };
   if (root().querySelector('#lab')) mountLab();
+  // tracked before frame pictures were kept: make them now, then swap them in
+  if (record.track && blob && !frames) lineUpFrames(record, swing, blob);
+}
+const lining = new Set();
+async function lineUpFrames(record, swing, blob) {
+  if (lining.has(record.id)) return; lining.add(record.id);
+  const pill = () => $('#syncPill');
+  try {
+    $('#stagebox .hud')?.insertAdjacentHTML('beforeend', '<span class="pill a" id="syncPill">Lining up video and skeleton…</span>');
+    const fr = await extractFrames(blob, swing.times, p => { const el = pill(); if (el) el.textContent = `Lining up video and skeleton… ${Math.round(p * 100)}%`; });
+    await putFrames(record.id, fr);
+    if (current?.record === record) { current.frames = fr; stage?.setPics(frameImages(fr)); }
+  } catch (e) { console.warn('frame pictures', e); }
+  finally { pill()?.remove(); lining.delete(record.id); }
 }
 export const getCurrent = () => current;
 
@@ -262,7 +280,7 @@ function mountLab() {
   </div>`;
   stage = new Stage($('#stagebox'), { showVideo: state.settings.showVideo !== false });
   if (matchMedia('(min-width: 901px)').matches) $('#labtools').open = true;
-  stage.setSwing(swing, r, current.url);
+  stage.setSwing(swing, r, current.url, frameImages(current.frames));
   stage.setRate(0.5);
   const layersPressed = () => $$('[data-layer]', lab).forEach(b => b.setAttribute('aria-pressed', stage.layers.has(b.dataset.layer)));
   layersPressed();

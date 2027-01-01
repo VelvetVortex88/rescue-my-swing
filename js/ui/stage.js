@@ -29,14 +29,18 @@ export class Stage {
   }
   on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   emit(ev, ...a) { (this.listeners[ev] || []).forEach(f => f(...a)); }
-  destroy() { this.stop(); this.ro.disconnect(); this.cv.remove(); if (this.video) { this.video.pause(); this.video.remove(); } }
+  destroy() { this.stop(); this.ro.disconnect(); this.cv.remove(); if (this.video) { this.video.pause(); this.video.remove(); } this.pics?.free(); }
 
-  setSwing(swing, record, videoURL = null) {
+  // pics: frame pictures (see vision/frames.js). When given, they are shown instead of the
+  // video, so the picture always matches the skeleton exactly.
+  setSwing(swing, record, videoURL = null, pics = null) {
     this.swing = swing; this.rec = record; this.frame = record.phases?.P1 ?? 0;
     this.cam = makeCamera(record.angle, record.mode === 'outdoor' ? 'range' : 'indoor');
     this.shapes = record.drawings || []; this.overlay = record.overlay || { dx: 0, dy: 0, s: 1 };
     if (this.video) { this.video.remove(); this.video = null; }
-    if (videoURL) {
+    this.pics?.free(); this.pics = pics && pics.imgs.length === swing.frames.length ? pics : null;
+    if (this.pics) this.watchPics();
+    else if (videoURL) {
       const v = document.createElement('video'); v.src = videoURL; v.muted = true; v.playsInline = true; v.preload = 'auto';
       this.box.insertBefore(v, this.cv); this.video = v; v.hidden = !this.showVideo;
       v.addEventListener('loadedmetadata', () => { this.seekVideo(); this.draw(); });
@@ -44,6 +48,13 @@ export class Stage {
     }
     this.colors(); this.resize();
   }
+  setPics(pics) { // switch a swing from its video to frame pictures
+    if (!pics || pics.imgs.length !== this.n) { pics?.free(); return false; }
+    this.stop(); if (this.video) { this.video.remove(); this.video = null; }
+    this.pics?.free(); this.pics = pics; this.watchPics(); this.draw(); return true;
+  }
+  watchPics() { this.pics.imgs.forEach((im, i) => { im.onload = () => { if (i === this.frame) this.draw(); }; }); }
+  get hasPic() { return !!(this.pics || this.video); }
   setShowVideo(on) { this.showVideo = on; if (this.video) this.video.hidden = !on; this.draw(); }
   colors() {
     const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
@@ -68,9 +79,10 @@ export class Stage {
     return [this.W / 2 + (x - this._c[0]) * k + this.overlay.dx * this.W, this.H * 0.5 - (y - this._c[1]) * k + this.overlay.dy * this.H];
   }
   depth(p) { return this.cam.project(p)[2]; }
-  get onVideo() { return !!(this.video && this.swing?.tracked && this.video.videoWidth); }
+  get onVideo() { return !!(this.swing?.tracked && (this.pics || (this.video && this.video.videoWidth))); }
   vrect() { // where object-fit: contain puts the picture
-    const v = this.video, s = Math.min(this.W / v.videoWidth, this.H / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+    const vw = this.pics ? this.pics.w : this.video.videoWidth, vh = this.pics ? this.pics.h : this.video.videoHeight;
+    const s = Math.min(this.W / vw, this.H / vh), w = vw * s, h = vh * s;
     return { x: (this.W - w) / 2, y: (this.H - h) / 2, w, h };
   }
   frameAt(sec) { // nearest tracked frame to a video time
@@ -181,7 +193,13 @@ export class Stage {
     if (!this.swing) return;
     this._c = null;
     const f = this.swing.frames[this.frame].kp;
-    if (!this.video) { this.scene(); this.mannequin(f); }
+    if (!this.hasPic) { this.scene(); this.mannequin(f); }
+    else if (this.pics && this.showVideo) {
+      const r = this.vrect(), im = this.pics.imgs[this.frame];
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, this.W, this.H);
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, r.x, r.y, r.w, r.h);
+      for (let k = 1; k <= 6; k++) { const nx = this.pics.imgs[this.frame + k]; if (nx && !nx.complete) nx.decode?.().catch(() => { }); }
+    }
     else if (!this.showVideo) { // skeleton only: keep the figure where it was in the picture
       if (this.onVideo) { ctx.fillStyle = this.c.bg || '#111'; ctx.fillRect(0, 0, this.W, this.H); const r = this.vrect(); ctx.strokeStyle = this.c.line; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1); }
       else this.scene();
