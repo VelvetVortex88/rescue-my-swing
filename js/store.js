@@ -159,7 +159,7 @@ export function backupJSON() {
 }
 export async function restoreJSON(text) {
   const o = JSON.parse(text);
-  if (!o || !Array.isArray(o.swings)) throw new Error('Not a Swing SOS backup');
+  if (!o || !Array.isArray(o.swings)) throw new Error('Not a Rescue My Swing backup');
   let added = 0;
   for (const s of o.swings) {
     if (!s?.id || !s.diag || state.swings.some(x => x.id === s.id)) continue;

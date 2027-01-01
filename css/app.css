@@ -30,6 +30,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:20}
 .brand{display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none;font:600 21px "Barlow Condensed",sans-serif;margin-right:auto}
 .brand b{color:var(--green);font-weight:700}
+.brand span{line-height:1.05}.brand .tag{display:block;font:500 12px "Barlow",system-ui,sans-serif;color:var(--mute);letter-spacing:.02em}
+@media(max-width:700px){.brand .tag{display:none}}
 .sync{font-size:13px;color:var(--mute)}.sync[data-state=cloud]{color:var(--green)}.sync[data-state=failed],.sync[data-state=local]{color:var(--amber)}
 .nav{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border-right:1px solid var(--line);background:var(--panel)}
 .nav a{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px;border-radius:10px;color:var(--mute);text-decoration:none;font-weight:600}

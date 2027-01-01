@@ -46,7 +46,7 @@ function restore() {
   const b = openModal(`<h2 id="modalTitle">Restore from a backup</h2><p class="small mute">Paste a backup made with Back up. Swings you already have are skipped; the rest are added and saved to your account.</p><textarea id="rs" autofocus style="min-height:200px;font:13px monospace" placeholder="Paste backup text here"></textarea><div class="row" style="margin-top:12px"><button class="btn primary" type="button" id="rsGo">Restore</button><span class="small" id="rsMsg"></span></div>`);
   $('#rsGo', b).onclick = async () => {
     try { const n = await restoreJSON($('#rs', b).value.trim()); closeModal(); toast(`Restored ${n} swing${n === 1 ? '' : 's'}`); renderVault(); }
-    catch { $('#rsMsg', b).textContent = 'That text is not a Swing SOS backup.'; $('#rsMsg', b).style.color = 'var(--red)'; }
+    catch { $('#rsMsg', b).textContent = 'That text is not a Rescue My Swing backup.'; $('#rsMsg', b).style.color = 'var(--red)'; }
   };
 }
 

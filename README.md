@@ -1,6 +1,6 @@
-# Swing SOS
+# Rescue My Swing
 
-_Help is on the fairway._ A swing coach that rescues your golf swing, one clip at a time.
+**Swing coach and analysis.** Record or upload a clip and get your swing measured, explained position by position, and a plan to fix it.
 
 A golf swing analysis and training app that works like a biomechanics coach. It is a static web app: plain HTML, CSS and JavaScript modules, with no build step.
 
