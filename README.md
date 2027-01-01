@@ -1,4 +1,6 @@
-# Swing Lab Coach
+# Swing SOS
+
+_Help is on the fairway._ A swing coach that rescues your golf swing, one clip at a time.
 
 A golf swing analysis and training app that works like a biomechanics coach. It is a static web app: plain HTML, CSS and JavaScript modules, with no build step.
 
